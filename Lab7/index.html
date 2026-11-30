@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Калькулятор</title>
+<style>
+    body { font-family: Arial, sans-serif; background: #eeeeee; }
+    .calc { width: 280px; margin: 30px auto; padding: 15px; background: #6fa8dc; border-radius: 20px; }
+    .brand { color: white; font-family: Georgia, serif; font-size: 20px; margin: 0 0 10px 5px; }
+    #d { width: 100%; box-sizing: border-box; height: 50px; font-size: 28px; text-align: right;
+         background: #c5cfb4; border: 2px solid gray; margin-bottom: 15px; font-family: "Courier New", monospace; }
+    .keys { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; }
+    button { height: 40px; font-size: 15px; background: #2f3d9e; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    button:active { opacity: .7; }
+    .w { background: white; color: #2f3d9e; font-size: 18px; }
+    .r { background: #d9232d; }
+    .tall { grid-row: span 2; height: auto; font-size: 22px; }
+</style>
+</head>
+<body>
+
+<div class="calc">
+<div class="brand">CITIZEN</div>
+<input type="text" id="d" value="0" readonly>
+
+<div class="keys">
+    <button class="r" onclick="clearAll()">C</button>
+    <button class="r" onclick="clearEntry()">CE</button>
+    <button onclick="back()">←</button>
+    <button onclick="sign()">±</button>
+
+    <button onclick="off()">OFF</button>
+    <button onclick="inv()">1/x</button>
+    <button onclick="sqrtF()">√</button>
+    <button onclick="percent()">%</button>
+
+    <button onclick="mrc()">MRC</button>
+    <button onclick="mminus()">M-</button>
+    <button onclick="mplus()">M+</button>
+    <button onclick="oper('/')">÷</button>
+
+    <button class="w" onclick="num('7')">7</button>
+    <button class="w" onclick="num('8')">8</button>
+    <button class="w" onclick="num('9')">9</button>
+    <button onclick="oper('*')">×</button>
+
+    <button class="w" onclick="num('4')">4</button>
+    <button class="w" onclick="num('5')">5</button>
+    <button class="w" onclick="num('6')">6</button>
+    <button onclick="oper('-')">−</button>
+
+    <button class="w" onclick="num('1')">1</button>
+    <button class="w" onclick="num('2')">2</button>
+    <button class="w" onclick="num('3')">3</button>
+    <button class="tall" onclick="oper('+')">+</button>
+
+    <button class="w" onclick="num('0')">0</button>
+    <button class="w" onclick="dot()">.</button>
+    <button onclick="equal()">=</button>
+</div>
+</div>
+
+<script>
+var MAX = 8;          // разрядов на дисплее, как у LC-110N
+var s = "0";          // текст на дисплее
+var a = null;         // первый операнд
+var o = null;         // операция
+var n = true;         // следующий ввод начинает новое число
+var mem = 0;
+var power = true;
+var mrcPressed = false;
+var err = false;
+
+function show() {
+    document.getElementById("d").value = power ? s : "";
+}
+
+// Приводит результат к виду, помещающемуся на дисплей (8 разрядов)
+function fmt(x) {
+    if (!isFinite(x) || Math.abs(x) >= 1e8) return null;
+    var t = parseFloat(x.toPrecision(MAX));
+    var str = String(t);
+    if (str.indexOf("e") != -1) str = t.toFixed(MAX - 1).replace(/0+$/, "").replace(/\.$/, "");
+    return str;
+}
+
+function setResult(x) {
+    var f = fmt(x);
+    if (f === null) {
+        s = "Ошибка";
+        err = true;
+        a = null;
+        o = null;
+    } else {
+        s = f;
+    }
+    n = true;
+    show();
+}
+
+function num(x) {
+    if (!power) return;
+    if (err) clearAll();
+    mrcPressed = false;
+    if (n || s == "0") {
+        s = x;
+        n = false;
+    } else {
+        if (s.replace("-", "").replace(".", "").length >= MAX) return;
+        s = s + x;
+    }
+    show();
+}
+
+function dot() {
+    if (!power) return;
+    if (err) clearAll();
+    mrcPressed = false;
+    if (n) {
+        s = "0.";
+        n = false;
+    } else if (s.indexOf(".") == -1) {
+        if (s.replace("-", "").length >= MAX) return;
+        s = s + ".";
+    }
+    show();
+}
+
+// ← удаляет последний введённый символ
+function back() {
+    if (!power || err || n) return;
+    s = s.slice(0, -1);
+    if (s == "" || s == "-") s = "0";
+    show();
+}
+
+// CE — сбрасывает только текущий вводимый операнд
+function clearEntry() {
+    if (!power) return;
+    if (err) { clearAll(); return; }
+    s = "0";
+    n = false;
+    show();
+}
+
+// C — полный сброс (одновременно включает калькулятор, как кнопка ON/C)
+function clearAll() {
+    power = true;
+    s = "0";
+    a = null;
+    o = null;
+    n = true;
+    err = false;
+    mrcPressed = false;
+    show();
+}
+
+function off() {
+    power = false;
+    s = "0";
+    a = null;
+    o = null;
+    n = true;
+    mem = 0;
+    err = false;
+    show();
+}
+
+function sign() {
+    if (!power || err || s == "0") return;
+    if (s[0] == "-") s = s.slice(1);
+    else s = "-" + s;
+    show();
+}
+
+function oper(x) {
+    if (!power || err) return;
+    if (o != null && !n) equal();
+    if (err) return;
+    a = parseFloat(s);
+    o = x;
+    n = true;
+}
+
+function equal() {
+    if (!power || err || o == null) return;
+    var b = parseFloat(s);
+    var r;
+    if (o == "+") r = a + b;
+    if (o == "-") r = a - b;
+    if (o == "*") r = a * b;
+    if (o == "/") {
+        if (b == 0) {
+            s = "Ошибка";
+            err = true;
+            a = null;
+            o = null;
+            n = true;
+            show();
+            return;
+        }
+        r = a / b;
+    }
+    o = null;
+    setResult(r);
+    if (!err) a = parseFloat(s);
+}
+
+function sqrtF() {
+    if (!power || err) return;
+    var x = parseFloat(s);
+    if (x < 0) { s = "Ошибка"; err = true; n = true; show(); return; }
+    setResult(Math.sqrt(x));
+}
+
+function inv() {
+    if (!power || err) return;
+    var x = parseFloat(s);
+    if (x == 0) { s = "Ошибка"; err = true; n = true; show(); return; }
+    setResult(1 / x);
+}
+
+// %: для + и − — процент от первого числа (100 + 10% = 110),
+// для × и ÷ — число / 100
+function percent() {
+    if (!power || err) return;
+    var x = parseFloat(s);
+    if (o != null && (o == "+" || o == "-")) x = a * x / 100;
+    else x = x / 100;
+    setResult(x);
+}
+
+// память
+function mplus() {
+    if (!power || err) return;
+    mem = mem + parseFloat(s);
+    n = true;
+}
+
+function mminus() {
+    if (!power || err) return;
+    mem = mem - parseFloat(s);
+    n = true;
+}
+
+// первое нажатие MRC показывает память, второе — очищает её
+function mrc() {
+    if (!power || err) return;
+    if (mrcPressed) {
+        mem = 0;
+        mrcPressed = false;
+    } else {
+        setResult(mem);
+        mrcPressed = true;
+    }
+    show();
+}
+</script>
+
+</body>
+</html>
